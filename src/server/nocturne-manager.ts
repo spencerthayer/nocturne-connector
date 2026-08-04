@@ -6,7 +6,6 @@ import { OTAService, type ConnectorUpdateCheckResponse } from "./services/ota-se
 import { BluetoothService } from "./services/bluetooth-service";
 import { AuthService } from "./services/auth-service";
 import { SetupStateService } from "./services/setup-state-service";
-import { AnalyticsService } from "./services/analytics-service";
 import { SpotifyDatabaseStorage } from "./services/spotify-database";
 import { createLogger } from "./utils/logger";
 import { getConnectorVersion } from "./utils/version";
@@ -24,7 +23,6 @@ type WSBroadcast = (type: string, data: any) => void;
 export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDelegate {
   readonly authService: AuthService;
   readonly spotifyService: SpotifyService;
-  readonly analyticsService: AnalyticsService;
   private spotifyCommands: SpotifyCommandDispatcher;
   private spotifyWebSocket: SpotifyWebSocketService;
   readonly otaService = new OTAService();
@@ -41,20 +39,14 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
 
   constructor() {
     this.authService = new AuthService();
-    const dbStorage = new SpotifyDatabaseStorage(this.authService.client);
-    this.spotifyService = new SpotifyService(dbStorage, () => this.authService.currentUser?.id ?? null);
-    this.analyticsService = new AnalyticsService(this.authService.client);
+    const dbStorage = new SpotifyDatabaseStorage();
+    this.spotifyService = new SpotifyService(dbStorage, () => this.authService.currentDeviceId);
     this.spotifyCommands = new SpotifyCommandDispatcher(this.spotifyService);
     this.spotifyWebSocket = new SpotifyWebSocketService(this.spotifyService);
     this.spotifyWebSocket.setDelegate(this);
 
-    this.authService.onAuthStateChange(async (user) => {
+    this.authService.onAuthStateChange(async () => {
       await this.spotifyService.checkAuthStatus();
-      if (user) {
-        this.analyticsService.syncPendingAnalytics().catch((err) => {
-          log.warn(`Analytics sync failed: ${err}`);
-        });
-      }
     });
 
     this.spotifyService.onAuthStateChange((state) => {
@@ -177,8 +169,6 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
       log.info(`Initial ping sent to ${connectionID}`);
       this.broadcastToWebSocket("device.info", deviceInfo);
 
-      this.recordConnectionAnalytics(deviceInfo);
-
       await this.sendAppReady();
       void this.checkConnectorUpdateForConnection(connectionID);
     } catch (err) {
@@ -251,44 +241,6 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
     };
   }
 
-  private recordConnectionAnalytics(deviceInfo: any): void {
-    const mfiSerial =
-      typeof deviceInfo?.serialNumber === "string" && deviceInfo.serialNumber.length > 0
-        ? deviceInfo.serialNumber
-        : "unknown";
-    const firmwareVersion =
-      typeof deviceInfo?.version === "string" && deviceInfo.version.length > 0
-        ? deviceInfo.version
-        : "unknown";
-    const shortSerial = mfiSerial.length >= 4 ? mfiSerial.slice(-4) : mfiSerial;
-    const deviceName = `Nocturne (${shortSerial})`;
-    const userId = this.authService.currentUser?.id ?? null;
-    const appVersion = getConnectorVersion();
-
-    this.analyticsService
-      .recordDailyActive({
-        deviceSerial: mfiSerial,
-        userId,
-        appVersion,
-        firmwareVersion,
-        phoneVersion: "Connector",
-      })
-      .catch((err) => log.warn(`recordDailyActive failed: ${err}`));
-
-    this.analyticsService
-      .trackEvent({
-        deviceSerial: mfiSerial,
-        userId,
-        eventType: "connection.established",
-        eventData: {
-          device: deviceName,
-          mfi_serial: mfiSerial,
-          firmware_version: firmwareVersion,
-        },
-      })
-      .catch((err) => log.warn(`trackEvent connection.established failed: ${err}`));
-  }
-
   private async sendAppReady(): Promise<void> {
     const now = new Date();
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -312,6 +264,8 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
 
     await this.broadcastToDevices("app.ready", {
       platform: "web",
+      authenticated: true,
+      skipped: false,
       timestamp: Date.now(),
       spotifySkipped: false,
       datetime,
