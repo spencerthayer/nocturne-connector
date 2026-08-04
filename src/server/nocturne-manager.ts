@@ -3,7 +3,6 @@ import { SpotifyService } from "./services/spotify-service";
 import { SpotifyCommandDispatcher } from "./services/spotify-commands";
 import { SpotifyWebSocketService, type SpotifyWebSocketDelegate } from "./services/spotify-websocket";
 import { OTAService, type ConnectorUpdateCheckResponse } from "./services/ota-service";
-import { BluetoothService } from "./services/bluetooth-service";
 import { AuthService } from "./services/auth-service";
 import { SetupStateService } from "./services/setup-state-service";
 import { SpotifyDatabaseStorage } from "./services/spotify-database";
@@ -28,7 +27,6 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
   private spotifyWebSocket: SpotifyWebSocketService;
   readonly voiceService: VoiceService;
   readonly otaService = new OTAService();
-  readonly bluetoothService = new BluetoothService();
   readonly setupStateService = new SetupStateService();
   private tcpClient = new RpcTcpClient();
   private tcpReconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -96,30 +94,7 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
     this.initializeTcpTransport();
     void this.voiceService.initialize();
 
-    await this.bluetoothService.initialize();
-
-    this.bluetoothService.rfcommServer.setDataHandler((devicePath, data) => {
-      const conn = this.connections.get(devicePath);
-      if (conn) conn.rpcClient.handleIncomingData(data);
-    });
-
-    this.bluetoothService.rfcommOutbound.setDataHandler((data) => {
-      const address = this.bluetoothService.rfcommOutbound.address;
-      const devicePath = `rfcomm-client:${address}`;
-      const conn = this.connections.get(devicePath);
-      if (conn) conn.rpcClient.handleIncomingData(data);
-    });
-
-    this.bluetoothService.onEvent((event, data) => {
-      if (event === "deviceConnected") {
-        this.handleNewConnection(data.devicePath, data.address);
-      } else if (event === "deviceDisconnected") {
-        this.handleDisconnection(data.devicePath);
-      }
-      this.broadcastToWebSocket(`bluetooth.${event}`, data);
-    });
-
-    log.info("NocturneManager offline init complete (USB TCP + Bluetooth ready)");
+    log.info("NocturneManager offline init complete (USB TCP ready)");
   }
 
   private initializeTcpTransport(): void {
@@ -178,19 +153,11 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
   }
 
   private handleNewConnection(devicePath: string, address: string): void {
-    const isTcp = devicePath.startsWith("tcp:");
-    const isOutbound = devicePath.startsWith("rfcomm-client:");
     const rpcClient = new RPCClient(devicePath, "base64-newline");
     rpcClient.setDelegate(this);
     rpcClient.setSocket({
       write: (data: Buffer | Uint8Array) => {
-        if (isTcp) {
-          this.tcpClient.write(Buffer.from(data));
-        } else if (isOutbound) {
-          this.bluetoothService.rfcommOutbound.write(Buffer.from(data));
-        } else {
-          this.bluetoothService.rfcommServer.writeToDevice(devicePath, Buffer.from(data));
-        }
+        this.tcpClient.write(Buffer.from(data));
       },
       end: () => {},
     });

@@ -4,7 +4,7 @@ import { useAutoRefresh } from "../hooks/useWebSocket";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Monitor, ChevronRight, RefreshCw, Bluetooth, Usb } from "lucide-react";
+import { Monitor, ChevronRight, RefreshCw, Usb } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -17,8 +17,6 @@ const ALL_EVENTS = [
   "device.disconnected",
   "device.info",
   "spotify.auth.status",
-  "bluetooth.deviceConnected",
-  "bluetooth.deviceDisconnected",
   "usb.connected",
   "usb.disconnected",
 ];
@@ -80,9 +78,7 @@ export function Dashboard() {
                         <p className="mt-0.5 text-sm text-secondary">
                           {info?.version
                             ? `Firmware ${info.version}`
-                            : dev.id?.startsWith("tcp:")
-                              ? "Connected via USB"
-                              : "Connected via Bluetooth"}
+                            : "Connected via USB"}
                         </p>
                       </div>
                     </div>
@@ -115,22 +111,6 @@ export function Dashboard() {
                 <Badge variant={usbStatus?.connected ? "success" : "secondary"}>
                   {usbStatus?.connected ? "Connected" : "Waiting"}
                 </Badge>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-dashed">
-            <CardContent>
-              <div className="flex items-center gap-4 py-4">
-                <div className="flex size-10 items-center justify-center rounded-xl bg-hover">
-                  <Bluetooth className="size-5 text-muted" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium text-fg">Bluetooth</p>
-                  <p className="mt-0.5 text-sm text-secondary">
-                    Fallback transport — pair via Bluetooth settings if USB is unavailable.
-                  </p>
-                </div>
-                <Badge variant="secondary">Idle</Badge>
               </div>
             </CardContent>
           </Card>

@@ -1,6 +1,6 @@
 #!/bin/sh
 
-"$HELPERS_PATH"/chroot_exec.sh apk add wireless-tools wpa_supplicant wpa_supplicant-openrc nftables eudev udev-init-scripts linux-firmware-brcm bluez bluez-openrc dbus dbus-openrc wireless-regdb iw
+"$HELPERS_PATH"/chroot_exec.sh apk add wireless-tools wpa_supplicant wpa_supplicant-openrc nftables eudev udev-init-scripts linux-firmware-brcm dbus dbus-openrc wireless-regdb iw
 
 mkdir -p "$ROOTFS_PATH"/etc/wpa_supplicant
 mkdir -p "$ROOTFS_PATH"/usr/share/nocturne-connector/defaults
@@ -60,5 +60,5 @@ makestep 1.0 -1
 rtcsync
 EOF
 
-DEFAULT_SERVICES="${DEFAULT_SERVICES} dbus bluetooth wpa_supplicant wpa_cli nftables udev-postmount chronyd"
+DEFAULT_SERVICES="${DEFAULT_SERVICES} dbus wpa_supplicant wpa_cli nftables udev-postmount chronyd"
 SYSINIT_SERVICES="${SYSINIT_SERVICES} udev udev-trigger"

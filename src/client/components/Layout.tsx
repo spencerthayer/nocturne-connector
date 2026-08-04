@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
-import { LayoutDashboard, Bluetooth, Music, Settings, Menu, X } from "lucide-react";
+import { LayoutDashboard, Music, Settings, Menu, X } from "lucide-react";
 import { clsx } from "clsx";
 import { Logo } from "./Logo";
 import { Footer } from "./Footer";
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/bluetooth", label: "Bluetooth", icon: Bluetooth },
   { to: "/spotify", label: "Spotify", icon: Music },
   { to: "/settings", label: "Settings", icon: Settings },
 ];

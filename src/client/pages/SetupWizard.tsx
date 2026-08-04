@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useEvent } from "../hooks/useWebSocket";
 import { SpotifyAuth } from "./SpotifyAuth";
-import { BluetoothPairing } from "./BluetoothPairing";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -11,7 +10,7 @@ import { Logo } from "@/components/Logo";
 import { get, post } from "../api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
-const steps = ["Welcome", "Spotify", "Bluetooth", "Done"];
+const steps = ["Welcome", "Spotify", "Done"];
 
 export function SetupWizard() {
   const [step, setStep] = useState(0);
@@ -117,9 +116,8 @@ export function SetupWizard() {
           )}
 
           {step === 1 && <SpotifyAuth onLinked={() => setStep(2)} />}
-          {step === 2 && <BluetoothPairing />}
 
-          {step === 3 && (
+          {step === 2 && (
             <Card className="mx-auto max-w-2xl">
               <CardContent className="text-center">
                 <h2 className="mb-4 text-pretty text-2xl font-medium tracking-tighter text-fg sm:text-3xl">
@@ -145,7 +143,7 @@ export function SetupWizard() {
             </Card>
           )}
 
-          {step > 0 && step < 3 && (
+          {step > 0 && step < 2 && (
             <div className="mx-auto mt-6 flex max-w-2xl justify-between gap-3 sm:mt-8">
               <Button variant="outline" onClick={prev}>
                 Back
