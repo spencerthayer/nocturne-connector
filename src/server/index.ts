@@ -12,7 +12,6 @@ import { createSetupRoutes } from "./routes/setup";
 import { createSpotifyRoutes } from "./routes/spotify";
 import { createBluetoothRoutes } from "./routes/bluetooth";
 import { createDeviceRoutes } from "./routes/device";
-import { createAnalyticsRoutes } from "./routes/analytics";
 import { createOtaRoutes } from "./routes/ota";
 import { existsSync } from "fs";
 
@@ -39,37 +38,16 @@ function broadcast(type: string, data: any): void {
   serverRef.publish(WS_TOPIC, msg);
 }
 
-async function fetchAndApplyTimezone(): Promise<void> {
-  const maxAttempts = 8;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const tzRes = await fetch("https://api.usenocturne.com/v1/timezone");
-      if (!tzRes.ok) {
-        log.warn(`Timezone fetch attempt ${attempt} returned HTTP ${tzRes.status}`);
-      } else {
-        const { timezone } = (await tzRes.json()) as { timezone?: string };
-        if (timezone) {
-          process.env.TZ = timezone;
-          const { writeFileSync, existsSync, symlinkSync, unlinkSync } = await import("fs");
-          const zonefile = `/usr/share/zoneinfo/${timezone}`;
-          if (existsSync(zonefile)) {
-            try { unlinkSync("/etc/localtime"); } catch {}
-            symlinkSync(zonefile, "/etc/localtime");
-            writeFileSync("/etc/timezone", timezone + "\n");
-          }
-          log.info(`Timezone set to ${timezone}`);
-          return;
-        }
-      }
-    } catch (err) {
-      log.warn(`Timezone fetch attempt ${attempt} failed: ${err}`);
+function resolveLocalTimezone(): void {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz) {
+      process.env.TZ = tz;
+      log.info(`Timezone resolved locally: ${tz}`);
     }
-    if (attempt < maxAttempts) {
-      const backoffMs = Math.min(30_000, 1000 * 2 ** (attempt - 1));
-      await new Promise((r) => setTimeout(r, backoffMs));
-    }
+  } catch (err) {
+    log.warn(`Local timezone resolution failed (non-fatal): ${err}`);
   }
-  log.warn(`Giving up on timezone fetch after ${maxAttempts} attempts; using system default`);
 }
 
 async function main() {
@@ -88,7 +66,6 @@ async function main() {
     .use(createSpotifyRoutes(manager.spotifyService))
     .use(createBluetoothRoutes(manager.bluetoothService))
     .use(createDeviceRoutes(manager))
-    .use(createAnalyticsRoutes(manager.analyticsService))
     .use(createOtaRoutes(manager.otaService))
     .ws("/ws", {
       open(ws) {
@@ -180,15 +157,10 @@ async function runOnlineInit(manager: NocturneManager): Promise<void> {
   try {
     await waitForClockSync();
   } catch (err) {
-    log.error(`Readiness gate failed unexpectedly: ${err}`);
-    return;
+    log.warn(`Clock sync timed out or failed (proceeding anyway): ${err}`);
   }
 
-  try {
-    await fetchAndApplyTimezone();
-  } catch (err) {
-    log.warn(`Timezone fetch failed (non-fatal, using system default): ${err}`);
-  }
+  resolveLocalTimezone();
 
   try {
     await manager.initializeOnline();

@@ -102,39 +102,44 @@ async function sleep(ms: number): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
+const CLOCK_SYNC_DEADLINE_MS = 120_000;
+
 export async function waitForClockSync(): Promise<void> {
   const start = Date.now();
   let attempt = 0;
   let lastLog = 0;
-  let everSeenChronyc = false;
 
-  log.info("Waiting for system clock to be synchronised...");
+  log.info("Waiting for system clock to be synchronised (deadline: 120s)...");
 
   while (true) {
     attempt++;
     const { synced, source } = await probeClockSync();
     const now = Date.now();
+    const elapsed = now - start;
 
     if (synced) {
-      const elapsed = ((now - start) / 1000).toFixed(1);
+      const elapsedSec = (elapsed / 1000).toFixed(1);
       log.info(
-        `Clock synced after ${elapsed}s (${attempt} probe${attempt === 1 ? "" : "s"}${
+        `Clock synced after ${elapsedSec}s (${attempt} probe${attempt === 1 ? "" : "s"}${
           source ? ` via ${source}` : ""
         }); current time: ${new Date(now).toISOString()}`,
       );
       return;
     }
 
-    if (!everSeenChronyc) {
-      // First negative probe — emit a single info line so it's obvious in logs.
-      everSeenChronyc = true;
+    if (elapsed >= CLOCK_SYNC_DEADLINE_MS) {
+      const elapsedSec = (elapsed / 1000).toFixed(0);
+      log.warn(
+        `Clock sync deadline reached after ${elapsedSec}s (${attempt} probes); proceeding with potentially unsynchronised clock (${new Date(now).toISOString()}). Spotify TLS may fail until NTP succeeds.`,
+      );
+      return;
     }
 
     const sinceLastLog = now - lastLog;
     if (sinceLastLog >= PROGRESS_LOG_INTERVAL_MS || attempt <= 3) {
-      const elapsed = ((now - start) / 1000).toFixed(0);
+      const elapsedSec = (elapsed / 1000).toFixed(0);
       log.info(
-        `Clock not yet synced (probe ${attempt}${source ? ` via ${source}` : ""}, elapsed ${elapsed}s, local time: ${new Date(now).toISOString()})`,
+        `Clock not yet synced (probe ${attempt}${source ? ` via ${source}` : ""}, elapsed ${elapsedSec}s, local time: ${new Date(now).toISOString()})`,
       );
       lastLog = now;
     }
