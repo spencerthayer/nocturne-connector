@@ -9,7 +9,6 @@ import { SetupStateService } from "./services/setup-state-service";
 import { SpotifyDatabaseStorage } from "./services/spotify-database";
 import { createLogger } from "./utils/logger";
 import { getConnectorVersion } from "./utils/version";
-import { existsSync, statSync } from "fs";
 
 const log = createLogger("NocturneManager");
 
@@ -33,7 +32,6 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
   private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
   private didSendInitialPing = false;
   private wsBroadcast: WSBroadcast | null = null;
-  private downloadedOTAFilePath: string | null = null;
   private cachedPlayerState: any = null;
   private connectorUpdateCheckPromise: Promise<ConnectorUpdateCheckResponse> | null = null;
 
@@ -331,49 +329,6 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
       if (method.startsWith("spotify.") && method !== "spotify.auth.getStatus") {
         const result = await this.spotifyCommands.dispatch(method, p);
         return { result };
-      }
-
-      if (method === "device.ota.check") {
-        const currentVersion = p.currentVersion ?? "unknown";
-        const result = await this.otaService.checkForUpdates(currentVersion, "beta");
-        return {
-          result: {
-            updateAvailable: result.updateAvailable,
-            version: result.version,
-            channel: result.channel,
-            metadata: result.metadata,
-          },
-        };
-      }
-
-      if (method === "device.ota.download") {
-        const filePath = await this.otaService.downloadUpdate(
-          p.currentVersion ?? "unknown",
-          p.targetVersion ?? "unknown"
-        );
-        this.downloadedOTAFilePath = filePath;
-        const stat = statSync(filePath);
-        const md5 = this.otaService.calculateMD5(filePath);
-
-        await this.broadcastToDevices("device.ota.package_state", {
-          state: "download_success",
-          name: "nocturne-os",
-          version: p.targetVersion,
-          hash: md5,
-          size: stat.size,
-        });
-
-        return { result: { success: true, message: "Update downloaded, ready for transfer" } };
-      }
-
-      if (method === "device.ota.transfer") {
-        if (!this.downloadedOTAFilePath) return { error: "No OTA file available" };
-        const chunk = this.otaService.readChunk(
-          this.downloadedOTAFilePath,
-          p.offset ?? 0,
-          p.size ?? 31680
-        );
-        return { result: { data: chunk } };
       }
 
       if (method === "device.timezone.get") {
