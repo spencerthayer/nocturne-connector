@@ -7,7 +7,6 @@ import { BluetoothPairing } from "./pages/BluetoothPairing";
 import { SpotifyAuth } from "./pages/SpotifyAuth";
 import { Settings } from "./pages/Settings";
 import { SetupWizard } from "./pages/SetupWizard";
-import { PairConnector } from "./pages/PairConnector";
 
 function LoadingScreen() {
   return (
@@ -21,9 +20,9 @@ function LoadingScreen() {
 }
 
 function AppRoutes() {
-  const { authenticated, loading, isInitializing, setupComplete } = useAuth();
+  const { loading, setupComplete } = useAuth();
 
-  if (loading || isInitializing) return <LoadingScreen />;
+  if (loading) return <LoadingScreen />;
 
   if (!setupComplete) {
     return (
@@ -34,24 +33,15 @@ function AppRoutes() {
     );
   }
 
-  if (authenticated) {
-    return (
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/bluetooth" element={<BluetoothPairing />} />
-          <Route path="/spotify" element={<SpotifyAuth />} />
-          <Route path="/settings" element={<Settings />} />
-        </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    );
-  }
-
   return (
     <Routes>
-      <Route path="/pair" element={<PairConnector />} />
-      <Route path="*" element={<Navigate to="/pair" replace />} />
+      <Route element={<Layout />}>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/bluetooth" element={<BluetoothPairing />} />
+        <Route path="/spotify" element={<SpotifyAuth />} />
+        <Route path="/settings" element={<Settings />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

@@ -1,11 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useEvent } from "../hooks/useWebSocket";
-import { NocturneAuth } from "./NocturneAuth";
 import { SpotifyAuth } from "./SpotifyAuth";
 import { BluetoothPairing } from "./BluetoothPairing";
-import { AnalyticsConsent } from "./AnalyticsConsent";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -13,12 +11,12 @@ import { Logo } from "@/components/Logo";
 import { get, post } from "../api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
-const steps = ["Welcome", "Account", "Spotify", "Bluetooth", "Analytics", "Done"];
+const steps = ["Welcome", "Spotify", "Bluetooth", "Done"];
 
 export function SetupWizard() {
   const [step, setStep] = useState(0);
   const navigate = useNavigate();
-  const { authenticated, refresh } = useAuth();
+  const { refresh } = useAuth();
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
   const [spotifyLinked, setSpotifyLinked] = useState(false);
@@ -58,16 +56,7 @@ export function SetupWizard() {
     }, []),
   );
 
-  const nextDisabled =
-    (step === 1 && !authenticated) || (step === 2 && !spotifyLinked);
-
-  const prevAuthRef = useRef(authenticated);
-  useEffect(() => {
-    if (step === 1 && !prevAuthRef.current && authenticated) {
-      setStep(2);
-    }
-    prevAuthRef.current = authenticated;
-  }, [authenticated, step]);
+  const nextDisabled = step === 1 && !spotifyLinked;
 
   return (
     <div className="flex min-h-screen flex-col bg-bg">
@@ -127,12 +116,10 @@ export function SetupWizard() {
             </Card>
           )}
 
-          {step === 1 && <NocturneAuth />}
-          {step === 2 && <SpotifyAuth onLinked={() => setStep(3)} />}
-          {step === 3 && <BluetoothPairing />}
-          {step === 4 && <AnalyticsConsent />}
+          {step === 1 && <SpotifyAuth onLinked={() => setStep(2)} />}
+          {step === 2 && <BluetoothPairing />}
 
-          {step === 5 && (
+          {step === 3 && (
             <Card className="mx-auto max-w-2xl">
               <CardContent className="text-center">
                 <h2 className="mb-4 text-pretty text-2xl font-medium tracking-tighter text-fg sm:text-3xl">
@@ -158,13 +145,13 @@ export function SetupWizard() {
             </Card>
           )}
 
-          {step > 0 && step < 5 && (
+          {step > 0 && step < 3 && (
             <div className="mx-auto mt-6 flex max-w-2xl justify-between gap-3 sm:mt-8">
               <Button variant="outline" onClick={prev}>
                 Back
               </Button>
               <Button variant="default" onClick={next} disabled={nextDisabled}>
-                {step === 4 ? "Finish" : "Next"}
+                Next
               </Button>
             </div>
           )}
