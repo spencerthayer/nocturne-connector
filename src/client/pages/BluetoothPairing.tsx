@@ -5,7 +5,8 @@ import { BluetoothDeviceList } from "../components/BluetoothDeviceList";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Search, Bluetooth as BluetoothIcon } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Search, Bluetooth as BluetoothIcon, PlugZap } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -32,12 +33,17 @@ interface PairingPinEvent {
   type: "bluetooth_pin";
 }
 
+const MAC_RE = /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/;
+
 export function BluetoothPairing() {
   const [status, setStatus] = useState<any>(null);
   const [devices, setDevices] = useState<any[]>([]);
   const [connections, setConnections] = useState<any[]>([]);
   const [scanning, setScanning] = useState(false);
   const [pinEvent, setPinEvent] = useState<PairingPinEvent | null>(null);
+  const [manualAddress, setManualAddress] = useState("");
+  const [manualConnecting, setManualConnecting] = useState(false);
+  const [manualError, setManualError] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -79,7 +85,11 @@ export function BluetoothPairing() {
   const startScan = async () => {
     setScanning(true);
     try {
-      await post("/api/bluetooth/scan");
+      const result = await post("/api/bluetooth/scan");
+      if (result && !result.success) {
+        if (mountedRef.current) setScanning(false);
+        return;
+      }
       for (let i = 0; i < 30; i++) {
         if (!mountedRef.current) break;
         await new Promise((r) => setTimeout(r, 2000));
@@ -92,6 +102,28 @@ export function BluetoothPairing() {
       if (mountedRef.current) await refresh();
     } catch {}
     if (mountedRef.current) setScanning(false);
+  };
+
+  const handleManualConnect = async () => {
+    const addr = manualAddress.trim().toUpperCase();
+    if (!MAC_RE.test(addr)) {
+      setManualError("Invalid MAC address format (expected XX:XX:XX:XX:XX:XX)");
+      return;
+    }
+    setManualError(null);
+    setManualConnecting(true);
+    try {
+      const result = await post(`/api/bluetooth/connect/${addr}?channel=2`);
+      if (result && !result.success) {
+        setManualError(result.error ?? "Connection failed");
+      } else {
+        setManualAddress("");
+        refresh();
+      }
+    } catch (err: any) {
+      setManualError(err?.message ?? "Connection failed");
+    }
+    if (mountedRef.current) setManualConnecting(false);
   };
 
   return (
@@ -152,6 +184,46 @@ export function BluetoothPairing() {
           onUnpair={async (addr) => { await post(`/api/bluetooth/unpair/${addr}`); refresh(); }}
           onConnect={async (addr) => { await post(`/api/bluetooth/connect/${addr}`); refresh(); }}
         />
+      </div>
+
+      {status && !status.initialized && status.initError && (
+        <Card className="mt-6 border-destructive/30 bg-destructive/5">
+          <CardContent>
+            <p className="text-sm text-destructive">
+              Bluetooth unavailable: {status.initError}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="mt-8">
+        <h3 className="mb-3 text-xs font-medium uppercase tracking-widest text-muted">
+          Manual Connect by Address
+        </h3>
+        <p className="mb-3 text-sm text-secondary">
+          If the Car Thing does not appear in scans, enter its Bluetooth MAC
+          address directly (e.g. AA:BB:CC:DD:EE:FF).
+        </p>
+        <div className="flex gap-2">
+          <Input
+            placeholder="XX:XX:XX:XX:XX:XX"
+            value={manualAddress}
+            onChange={(e) => setManualAddress(e.target.value)}
+            className="font-mono uppercase"
+            maxLength={17}
+          />
+          <Button
+            variant="outline"
+            onClick={handleManualConnect}
+            disabled={manualConnecting || !manualAddress.trim()}
+          >
+            <PlugZap className="size-3.5 mr-1" />
+            {manualConnecting ? "Connecting..." : "Connect"}
+          </Button>
+        </div>
+        {manualError && (
+          <p className="mt-2 text-sm text-destructive">{manualError}</p>
+        )}
       </div>
 
       <AlertDialog open={!!pinEvent}>

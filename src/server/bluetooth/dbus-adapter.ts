@@ -48,25 +48,42 @@ export class BlueZAdapter {
   private bus: any = null;
   private dbus: any = null;
   private adapter: any = null;
-  private adapterPath = "/org/bluez/hci0";
+  private adapterPath: string | null = null;
   private deviceCache = new Map<string, BluetoothDevice>();
   private signalsConnected = false;
 
   async initialize(): Promise<void> {
-    try {
-      const dbus = await import("dbus-next");
-      this.dbus = dbus;
-      this.bus = dbus.systemBus();
-      const obj = await this.bus.getProxyObject("org.bluez", this.adapterPath);
-      this.adapter = obj.getInterface("org.bluez.Adapter1");
+    const dbus = await import("dbus-next");
+    this.dbus = dbus;
+    this.bus = dbus.systemBus();
 
-      await this.setupSignalListeners();
-      await this.setAlias("Nocturne Connector");
+    const rootObj = await this.bus.getProxyObject("org.bluez", "/");
+    const manager = rootObj.getInterface("org.freedesktop.DBus.ObjectManager");
+    const objects = await manager.GetManagedObjects();
 
-      log.info("BlueZ adapter initialized");
-    } catch (err) {
-      log.warn(`BlueZ not available (expected on dev machines): ${err}`);
+    for (const [path, ifaces] of Object.entries(objects as Record<string, any>)) {
+      if (ifaces["org.bluez.Adapter1"]) {
+        this.adapterPath = path;
+        break;
+      }
     }
+
+    if (!this.adapterPath) {
+      throw new Error("No BlueZ Adapter1 found via ObjectManager");
+    }
+
+    const obj = await this.bus.getProxyObject("org.bluez", this.adapterPath);
+    this.adapter = obj.getInterface("org.bluez.Adapter1");
+
+    await this.setupSignalListeners();
+    await this.setAlias("Nocturne Connector");
+
+    log.info(`BlueZ adapter initialized at ${this.adapterPath}`);
+  }
+
+  private devicePath(address: string): string {
+    if (!this.adapterPath) throw new Error("Adapter not initialized");
+    return `${this.adapterPath}/dev_${address.replace(/:/g, "_")}`;
   }
 
   private async setupSignalListeners(): Promise<void> {
@@ -152,81 +169,69 @@ export class BlueZAdapter {
   }
 
   async setAlias(name: string): Promise<void> {
-    if (!this.bus || !this.dbus) return;
-    try {
-      const obj = await this.bus.getProxyObject("org.bluez", this.adapterPath);
-      const propsIface = obj.getInterface("org.freedesktop.DBus.Properties");
-      await propsIface.Set("org.bluez.Adapter1", "Alias", new this.dbus.Variant("s", name));
-      log.info(`Adapter alias set to "${name}"`);
-    } catch (err) {
-      log.error(`Failed to set alias: ${err}`);
+    if (!this.bus || !this.dbus || !this.adapterPath) {
+      throw new Error("BlueZ adapter not initialized");
     }
+    const obj = await this.bus.getProxyObject("org.bluez", this.adapterPath);
+    const propsIface = obj.getInterface("org.freedesktop.DBus.Properties");
+    await propsIface.Set("org.bluez.Adapter1", "Alias", new this.dbus.Variant("s", name));
+    log.info(`Adapter alias set to "${name}"`);
   }
 
   async powerOn(): Promise<void> {
-    if (!this.adapter) return;
-    try {
-      const props = await this.bus.getProxyObject("org.bluez", this.adapterPath);
-      const propsIface = props.getInterface("org.freedesktop.DBus.Properties");
-      await propsIface.Set("org.bluez.Adapter1", "Powered", new this.dbus.Variant("b", true));
-      log.info("Adapter powered on");
-    } catch (err) {
-      log.error(`Failed to power on: ${err}`);
+    if (!this.adapter || !this.adapterPath) {
+      throw new Error("BlueZ adapter not initialized");
     }
+    const props = await this.bus.getProxyObject("org.bluez", this.adapterPath);
+    const propsIface = props.getInterface("org.freedesktop.DBus.Properties");
+    await propsIface.Set("org.bluez.Adapter1", "Powered", new this.dbus.Variant("b", true));
+    log.info("Adapter powered on");
   }
 
   async powerOff(): Promise<void> {
-    if (!this.adapter) return;
-    try {
-      const props = await this.bus.getProxyObject("org.bluez", this.adapterPath);
-      const propsIface = props.getInterface("org.freedesktop.DBus.Properties");
-      await propsIface.Set("org.bluez.Adapter1", "Powered", new this.dbus.Variant("b", false));
-    } catch (err) {
-      log.error(`Failed to power off: ${err}`);
+    if (!this.adapter || !this.adapterPath) {
+      throw new Error("BlueZ adapter not initialized");
     }
+    const props = await this.bus.getProxyObject("org.bluez", this.adapterPath);
+    const propsIface = props.getInterface("org.freedesktop.DBus.Properties");
+    await propsIface.Set("org.bluez.Adapter1", "Powered", new this.dbus.Variant("b", false));
   }
 
   async setDiscoverable(enabled: boolean): Promise<void> {
-    if (!this.bus || !this.dbus) return;
-    try {
-      const obj = await this.bus.getProxyObject("org.bluez", this.adapterPath);
-      const propsIface = obj.getInterface("org.freedesktop.DBus.Properties");
-      await propsIface.Set("org.bluez.Adapter1", "DiscoverableTimeout", new this.dbus.Variant("u", 0));
-      await propsIface.Set("org.bluez.Adapter1", "Discoverable", new this.dbus.Variant("b", enabled));
-      log.info(`Adapter discoverable: ${enabled}`);
-    } catch (err) {
-      log.error(`Failed to set discoverable: ${err}`);
+    if (!this.bus || !this.dbus || !this.adapterPath) {
+      throw new Error("BlueZ adapter not initialized");
     }
+    const obj = await this.bus.getProxyObject("org.bluez", this.adapterPath);
+    const propsIface = obj.getInterface("org.freedesktop.DBus.Properties");
+    await propsIface.Set("org.bluez.Adapter1", "DiscoverableTimeout", new this.dbus.Variant("u", 0));
+    await propsIface.Set("org.bluez.Adapter1", "Discoverable", new this.dbus.Variant("b", enabled));
+    log.info(`Adapter discoverable: ${enabled}`);
   }
 
   async setPairable(enabled: boolean): Promise<void> {
-    if (!this.bus || !this.dbus) return;
-    try {
-      const obj = await this.bus.getProxyObject("org.bluez", this.adapterPath);
-      const propsIface = obj.getInterface("org.freedesktop.DBus.Properties");
-      await propsIface.Set("org.bluez.Adapter1", "PairableTimeout", new this.dbus.Variant("u", 0));
-      await propsIface.Set("org.bluez.Adapter1", "Pairable", new this.dbus.Variant("b", enabled));
-      log.info(`Adapter pairable: ${enabled}`);
-    } catch (err) {
-      log.error(`Failed to set pairable: ${err}`);
+    if (!this.bus || !this.dbus || !this.adapterPath) {
+      throw new Error("BlueZ adapter not initialized");
     }
+    const obj = await this.bus.getProxyObject("org.bluez", this.adapterPath);
+    const propsIface = obj.getInterface("org.freedesktop.DBus.Properties");
+    await propsIface.Set("org.bluez.Adapter1", "PairableTimeout", new this.dbus.Variant("u", 0));
+    await propsIface.Set("org.bluez.Adapter1", "Pairable", new this.dbus.Variant("b", enabled));
+    log.info(`Adapter pairable: ${enabled}`);
   }
 
   async startDiscovery(): Promise<void> {
-    if (!this.adapter) return;
-    try {
-      try {
-        await this.adapter.SetDiscoveryFilter({
-          Transport: { value: "auto", type: "s" },
-          DuplicateData: { value: true, type: "b" },
-          RSSI: { value: -100, type: "n" },
-        });
-      } catch {}
-      await this.adapter.StartDiscovery();
-      log.info("Discovery started (Transport=auto, DuplicateData=true, RSSI≥-100)");
-    } catch (err) {
-      log.error(`Failed to start discovery: ${err}`);
+    if (!this.adapter) {
+      throw new Error("BlueZ adapter not initialized");
     }
+    try {
+      await this.adapter.SetDiscoveryFilter({
+        Transport: { value: "auto", type: "s" },
+        DuplicateData: { value: true, type: "b" },
+        RSSI: { value: -100, type: "n" },
+      });
+    } catch {}
+    await this.adapter.StartDiscovery();
+    log.info("Discovery started (Transport=auto, DuplicateData=true, RSSI≥-100)");
   }
 
   async stopDiscovery(): Promise<void> {
@@ -295,21 +300,18 @@ export class BlueZAdapter {
 
   async pairDevice(address: string): Promise<void> {
     if (!this.bus) throw new Error("BlueZ not available");
-    const path = `/org/bluez/hci0/dev_${address.replace(/:/g, "_")}`;
+    const path = this.devicePath(address);
     const obj = await this.bus.getProxyObject("org.bluez", path);
     const device = obj.getInterface("org.bluez.Device1");
-    device.Pair().then(async () => {
-      log.info(`Paired with ${address}, auto-trusting`);
-      await this.trustDevice(address);
-      this.onPairComplete?.(address);
-    }).catch((err: any) => {
-      log.error(`Pairing failed for ${address}: ${err}`);
-    });
+    await device.Pair();
+    log.info(`Paired with ${address}, auto-trusting`);
+    await this.trustDevice(address);
+    this.onPairComplete?.(address);
   }
 
   async trustDevice(address: string): Promise<void> {
     if (!this.bus) throw new Error("BlueZ not available");
-    const path = `/org/bluez/hci0/dev_${address.replace(/:/g, "_")}`;
+    const path = this.devicePath(address);
     const obj = await this.bus.getProxyObject("org.bluez", path);
     const props = obj.getInterface("org.freedesktop.DBus.Properties");
     await props.Set("org.bluez.Device1", "Trusted", new this.dbus.Variant("b", true));
@@ -318,13 +320,13 @@ export class BlueZAdapter {
 
   async removeDevice(address: string): Promise<void> {
     if (!this.adapter) throw new Error("BlueZ not available");
-    const path = `/org/bluez/hci0/dev_${address.replace(/:/g, "_")}`;
+    const path = this.devicePath(address);
     await this.adapter.RemoveDevice(path);
     log.info(`Removed device ${address}`);
   }
 
   async getAdapterStatus(): Promise<{ powered: boolean; discovering: boolean; address: string }> {
-    if (!this.bus) return { powered: false, discovering: false, address: "" };
+    if (!this.bus || !this.adapterPath) return { powered: false, discovering: false, address: "" };
     try {
       const obj = await this.bus.getProxyObject("org.bluez", this.adapterPath);
       const props = obj.getInterface("org.freedesktop.DBus.Properties");

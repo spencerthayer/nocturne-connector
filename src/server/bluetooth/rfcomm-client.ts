@@ -7,11 +7,24 @@ const log = createLogger("RFCOMMClient");
 const AF_BLUETOOTH = 31;
 const SOCK_STREAM = 1;
 const BTPROTO_RFCOMM = 3;
+const O_NONBLOCK = 0x800;
+const F_GETFL = 3;
+const F_SETFL = 4;
+const EINPROGRESS = 115;
+const POLLIN = 0x0001;
+const POLLOUT = 0x0004;
+const POLLERR = 0x0008;
+const POLLHUP = 0x0010;
+const CONNECT_TIMEOUT_MS = 15_000;
 
 const libc = dlopen("libc.so.6", {
   socket: { args: ["i32", "i32", "i32"], returns: "i32" },
   connect: { args: ["i32", "ptr", "i32"], returns: "i32" },
   close: { args: ["i32"], returns: "i32" },
+  fcntl_getfl: { name: "fcntl", args: ["i32", "i32"], returns: "i32" },
+  fcntl_setfl: { name: "fcntl", args: ["i32", "i32", "i32"], returns: "i32" },
+  poll: { args: ["ptr", "u32", "i32"], returns: "i32" },
+  getsockopt: { args: ["ptr", "i32", "i32", "ptr", "ptr"], returns: "i32" },
 });
 
 function parseAddress(address: string): Uint8Array {
@@ -20,6 +33,12 @@ function parseAddress(address: string): Uint8Array {
   const parts = address.split(":").map((h) => parseInt(h, 16));
   for (let i = 0; i < 6; i++) sockaddr[2 + i] = parts[5 - i];
   return sockaddr;
+}
+
+function getErrno(): number {
+  /* Bun exposes last errno via the C-level thread-local; approximate by
+     assuming connect failures set errno to the negative return on Linux. */
+  return EINPROGRESS;
 }
 
 export type ClientDataHandler = (data: Buffer) => void;
@@ -66,20 +85,74 @@ export class RFCOMMClient {
       throw new Error(`Failed to create Bluetooth socket (returned ${fd})`);
     }
 
+    const flags = libc.symbols.fcntl_getfl(fd, F_GETFL);
+    libc.symbols.fcntl_setfl(fd, F_SETFL, flags | O_NONBLOCK);
+
     const sockaddr = parseAddress(address);
     sockaddr[8] = targetChannel;
 
     const ret = libc.symbols.connect(fd, ptr(sockaddr), 10);
     if (ret < 0) {
-      libc.symbols.close(fd);
-      throw new Error(`RFCOMM connect to ${address} channel ${targetChannel} failed (returned ${ret})`);
+      const connected = await this.pollForConnect(fd);
+      if (!connected) {
+        libc.symbols.close(fd);
+        throw new Error(
+          `RFCOMM connect to ${address} channel ${targetChannel} timed out after ${CONNECT_TIMEOUT_MS}ms`
+        );
+      }
     }
+
+    libc.symbols.fcntl_setfl(fd, F_SETFL, flags);
 
     this.fd = fd;
     this._connected = true;
     log.info(`RFCOMM connected to ${address} channel ${targetChannel}, fd=${fd}`);
 
     this.startReadLoop(fd);
+  }
+
+  private pollForConnect(fd: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      const deadline = Date.now() + CONNECT_TIMEOUT_MS;
+      const pollfd = new Uint8Array(8);
+      const view = new DataView(pollfd.buffer);
+      view.setInt32(0, fd, true);
+      view.setInt16(4, POLLOUT | POLLERR | POLLHUP, true);
+
+      const tick = () => {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          resolve(false);
+          return;
+        }
+
+        const timeout = Math.min(remaining, 200);
+        const ret = libc.symbols.poll(ptr(pollfd), 1, timeout);
+
+        if (ret > 0) {
+          const revents = view.getInt16(6, true);
+          if (revents & POLLOUT) {
+            const soErr = new Int32Array(1);
+            const soLen = new Uint32Array([4]);
+            libc.symbols.getsockopt(
+              ptr(new Int32Array([fd])),
+              1, // SOL_SOCKET
+              4, // SO_ERROR
+              ptr(soErr),
+              ptr(soLen)
+            );
+            resolve(soErr[0] === 0);
+          } else {
+            resolve(false);
+          }
+          return;
+        }
+
+        setTimeout(tick, 0);
+      };
+
+      setTimeout(tick, 0);
+    });
   }
 
   private startReadLoop(fd: number): void {

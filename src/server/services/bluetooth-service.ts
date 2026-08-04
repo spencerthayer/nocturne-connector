@@ -22,6 +22,7 @@ export class BluetoothService {
   private agent = new PairingAgent();
   private eventListeners: ((event: BluetoothEventType, data: any) => void)[] = [];
   private _initialized = false;
+  private _initError: string | null = null;
   private autoConnectTimer: ReturnType<typeof setTimeout> | null = null;
 
   get rfcommServer(): RFCOMMServer {
@@ -123,12 +124,17 @@ export class BluetoothService {
       this._initialized = true;
       log.info("Bluetooth service initialized");
     } catch (err) {
-      log.warn(`Bluetooth init failed (expected on dev): ${err}`);
+      this._initError = err instanceof Error ? err.message : String(err);
+      log.warn(`Bluetooth init failed (expected on dev): ${this._initError}`);
     }
   }
 
   get initialized(): boolean {
     return this._initialized;
+  }
+
+  get initError(): string | null {
+    return this._initError;
   }
 
   async getStatus() {
