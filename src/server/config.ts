@@ -70,8 +70,6 @@ export const SpotifyOperationHash = {
   searchDesktop: "21b3fe49546912ba782db5c47e9ef5a7dbd20329520ba0c7d0fcfadee671d24e",
 } as const;
 
-export const RFCOMM_UUID = "00001101-0000-1000-8000-00805f9b34fb";
-
 export const DAEMON_RPC_HOST =
   process.env.DAEMON_RPC_HOST ?? "172.16.42.2";
 export const DAEMON_RPC_PORT =

@@ -3,7 +3,6 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthContext, useAuthProvider, useAuth } from "./hooks/useAuth";
 import { Layout } from "./components/Layout";
 import { Dashboard } from "./pages/Dashboard";
-import { BluetoothPairing } from "./pages/BluetoothPairing";
 import { SpotifyAuth } from "./pages/SpotifyAuth";
 import { Settings } from "./pages/Settings";
 import { SetupWizard } from "./pages/SetupWizard";
@@ -37,7 +36,6 @@ function AppRoutes() {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<Dashboard />} />
-        <Route path="/bluetooth" element={<BluetoothPairing />} />
         <Route path="/spotify" element={<SpotifyAuth />} />
         <Route path="/settings" element={<Settings />} />
       </Route>

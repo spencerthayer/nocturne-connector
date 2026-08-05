@@ -12,6 +12,6 @@ error_log="/var/log/connector-api.log"
 
 depend() {
   need connector-data net dbus
-  use logger wpa_supplicant bluetooth chronyd
-  after wpa_supplicant bluetooth chronyd
+  use logger wpa_supplicant chronyd
+  after wpa_supplicant chronyd
 }
