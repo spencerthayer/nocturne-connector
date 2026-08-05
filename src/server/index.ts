@@ -11,6 +11,7 @@ import { createAuthRoutes } from "./routes/auth";
 import { createSetupRoutes } from "./routes/setup";
 import { createSpotifyRoutes } from "./routes/spotify";
 import { createBluetoothRoutes } from "./routes/bluetooth";
+import { createUsbRoutes } from "./routes/usb";
 import { createDeviceRoutes } from "./routes/device";
 import { createOtaRoutes } from "./routes/ota";
 import { existsSync } from "fs";
@@ -65,6 +66,7 @@ async function main() {
     .use(createSetupRoutes(manager.setupStateService))
     .use(createSpotifyRoutes(manager.spotifyService))
     .use(createBluetoothRoutes(manager.bluetoothService))
+    .use(createUsbRoutes(manager))
     .use(createDeviceRoutes(manager))
     .use(createOtaRoutes(manager.otaService))
     .ws("/ws", {

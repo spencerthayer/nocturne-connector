@@ -4,7 +4,7 @@ import { useAutoRefresh } from "../hooks/useWebSocket";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Monitor, ChevronRight, RefreshCw, Bluetooth } from "lucide-react";
+import { Monitor, ChevronRight, RefreshCw, Bluetooth, Usb } from "lucide-react";
 import { formatDisplayVersion } from "@/lib/utils";
 import {
   Dialog,
@@ -42,14 +42,18 @@ const ALL_EVENTS = [
   "spotify.auth.status",
   "bluetooth.deviceConnected",
   "bluetooth.deviceDisconnected",
+  "usb.connected",
+  "usb.disconnected",
 ];
 
 export function Dashboard() {
   const [deviceStatus, setDeviceStatus] = useState<DeviceStatus | null>(null);
+  const [usbStatus, setUsbStatus] = useState<{ connected: boolean; address?: string } | null>(null);
   const [selectedDevice, setSelectedDevice] = useState<ConnectedDevice | null>(null);
 
   const refresh = useCallback(async () => {
     try { setDeviceStatus(await get("/api/device/status")); } catch {}
+    try { setUsbStatus(await get("/api/usb/status")); } catch {}
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
@@ -97,7 +101,11 @@ export function Dashboard() {
                       <div>
                         <p className="font-medium text-fg">{info?.device ?? "Nocturne Car Thing"}</p>
                         <p className="mt-0.5 text-sm text-secondary">
-                          {info?.version ? `Firmware ${formatDisplayVersion(info.version)}` : "Connected via Bluetooth"}
+                          {info?.version
+                            ? `Firmware ${formatDisplayVersion(info.version)}`
+                            : dev.id?.startsWith("tcp:")
+                              ? "Connected via USB"
+                              : "Connected via Bluetooth"}
                         </p>
                       </div>
                     </div>
@@ -112,19 +120,44 @@ export function Dashboard() {
           })}
         </div>
       ) : (
-        <Card className="border-dashed">
-          <CardContent>
-            <div className="flex flex-col items-center py-8 text-center">
-              <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-hover">
-                <Bluetooth className="size-7 text-muted" />
+        <div className="space-y-3">
+          <Card className="border-dashed">
+            <CardContent>
+              <div className="flex items-center gap-4 py-4">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-hover">
+                  <Usb className="size-5 text-muted" />
+                </div>
+                <div className="flex-1">
+                  <p className="font-medium text-fg">USB Link</p>
+                  <p className="mt-0.5 text-sm text-secondary">
+                    {usbStatus?.connected
+                      ? `Connected to ${usbStatus.address}`
+                      : "Waiting for Car Thing on USB..."}
+                  </p>
+                </div>
+                <Badge variant={usbStatus?.connected ? "success" : "secondary"}>
+                  {usbStatus?.connected ? "Connected" : "Waiting"}
+                </Badge>
               </div>
-              <h3 className="text-lg font-medium text-fg">No Car Thing connected</h3>
-              <p className="mt-1.5 max-w-sm text-sm text-secondary">
-                Connect your Car Thing via Bluetooth to start managing playback and settings.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+          <Card className="border-dashed">
+            <CardContent>
+              <div className="flex items-center gap-4 py-4">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-hover">
+                  <Bluetooth className="size-5 text-muted" />
+                </div>
+                <div className="flex-1">
+                  <p className="font-medium text-fg">Bluetooth</p>
+                  <p className="mt-0.5 text-sm text-secondary">
+                    Fallback transport — pair via Bluetooth settings if USB is unavailable.
+                  </p>
+                </div>
+                <Badge variant="secondary">Idle</Badge>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       <Dialog open={!!selectedDevice} onOpenChange={(open) => !open && setSelectedDevice(null)}>

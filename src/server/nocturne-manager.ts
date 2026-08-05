@@ -7,6 +7,7 @@ import { BluetoothService } from "./services/bluetooth-service";
 import { AuthService } from "./services/auth-service";
 import { SetupStateService } from "./services/setup-state-service";
 import { SpotifyDatabaseStorage } from "./services/spotify-database";
+import { RpcTcpClient } from "./usb/rpc-tcp-client";
 import { createLogger } from "./utils/logger";
 import { getConnectorVersion } from "./utils/version";
 
@@ -27,6 +28,8 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
   readonly otaService = new OTAService();
   readonly bluetoothService = new BluetoothService();
   readonly setupStateService = new SetupStateService();
+  private tcpClient = new RpcTcpClient();
+  private tcpReconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
   private connections = new Map<string, DeviceConnection>();
   private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
@@ -83,6 +86,8 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
   }
 
   async initializeOffline(): Promise<void> {
+    this.initializeTcpTransport();
+
     await this.bluetoothService.initialize();
 
     this.bluetoothService.rfcommServer.setDataHandler((devicePath, data) => {
@@ -106,7 +111,54 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
       this.broadcastToWebSocket(`bluetooth.${event}`, data);
     });
 
-    log.info("NocturneManager offline init complete (Bluetooth ready)");
+    log.info("NocturneManager offline init complete (USB TCP + Bluetooth ready)");
+  }
+
+  private initializeTcpTransport(): void {
+    this.tcpClient.setDataHandler((data) => {
+      const devicePath = `tcp:${this.tcpClient.address}`;
+      const conn = this.connections.get(devicePath);
+      if (conn) conn.rpcClient.handleIncomingData(data);
+    });
+
+    this.tcpClient.setDisconnectHandler(() => {
+      const devicePath = `tcp:${this.tcpClient.address}`;
+      this.handleDisconnection(devicePath);
+      this.scheduleTcpReconnect();
+    });
+
+    this.attemptTcpConnect();
+  }
+
+  private attemptTcpConnect(attempt = 0): void {
+    const maxBackoff = 15000;
+    const baseDelay = 1000;
+    const delay = Math.min(baseDelay * Math.pow(2, attempt), maxBackoff);
+
+    this.tcpClient
+      .connect()
+      .then(() => {
+        const devicePath = `tcp:${this.tcpClient.address}`;
+        this.handleNewConnection(devicePath, this.tcpClient.address);
+        this.broadcastToWebSocket("usb.connected", { address: this.tcpClient.address });
+      })
+      .catch((err) => {
+        log.info(`USB TCP connect attempt ${attempt + 1} failed: ${err.message} — retrying in ${delay}ms`);
+        this.tcpReconnectTimer = setTimeout(() => this.attemptTcpConnect(attempt + 1), delay);
+      });
+  }
+
+  private scheduleTcpReconnect(): void {
+    if (this.tcpReconnectTimer) clearTimeout(this.tcpReconnectTimer);
+    this.tcpReconnectTimer = setTimeout(() => this.attemptTcpConnect(0), 2000);
+    this.broadcastToWebSocket("usb.disconnected", { address: this.tcpClient.address });
+  }
+
+  getUsbStatus(): { connected: boolean; address: string } {
+    return {
+      connected: this.tcpClient.connected,
+      address: this.tcpClient.address,
+    };
   }
 
   async initializeOnline(): Promise<void> {
@@ -118,12 +170,15 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
   }
 
   private handleNewConnection(devicePath: string, address: string): void {
+    const isTcp = devicePath.startsWith("tcp:");
     const isOutbound = devicePath.startsWith("rfcomm-client:");
     const rpcClient = new RPCClient(devicePath, "base64-newline");
     rpcClient.setDelegate(this);
     rpcClient.setSocket({
       write: (data: Buffer | Uint8Array) => {
-        if (isOutbound) {
+        if (isTcp) {
+          this.tcpClient.write(Buffer.from(data));
+        } else if (isOutbound) {
           this.bluetoothService.rfcommOutbound.write(Buffer.from(data));
         } else {
           this.bluetoothService.rfcommServer.writeToDevice(devicePath, Buffer.from(data));
