@@ -7,6 +7,7 @@ import { BluetoothService } from "./services/bluetooth-service";
 import { AuthService } from "./services/auth-service";
 import { SetupStateService } from "./services/setup-state-service";
 import { SpotifyDatabaseStorage } from "./services/spotify-database";
+import { VoiceService } from "./services/voice-service";
 import { RpcTcpClient } from "./usb/rpc-tcp-client";
 import { createLogger } from "./utils/logger";
 import { getConnectorVersion } from "./utils/version";
@@ -25,6 +26,7 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
   readonly spotifyService: SpotifyService;
   private spotifyCommands: SpotifyCommandDispatcher;
   private spotifyWebSocket: SpotifyWebSocketService;
+  readonly voiceService: VoiceService;
   readonly otaService = new OTAService();
   readonly bluetoothService = new BluetoothService();
   readonly setupStateService = new SetupStateService();
@@ -45,6 +47,11 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
     this.spotifyCommands = new SpotifyCommandDispatcher(this.spotifyService);
     this.spotifyWebSocket = new SpotifyWebSocketService(this.spotifyService);
     this.spotifyWebSocket.setDelegate(this);
+    this.voiceService = new VoiceService(this.spotifyCommands);
+    this.voiceService.setDelegate({
+      sendVoiceEvent: (topic, data) => this.broadcastToDevices(topic, data),
+      broadcastToWebSocket: (type, data) => this.broadcastToWebSocket(type, data),
+    });
 
     this.authService.onAuthStateChange(async () => {
       await this.spotifyService.checkAuthStatus();
@@ -87,6 +94,7 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
 
   async initializeOffline(): Promise<void> {
     this.initializeTcpTransport();
+    void this.voiceService.initialize();
 
     await this.bluetoothService.initialize();
 
@@ -381,6 +389,16 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
         return { result: { authenticated: this.spotifyService.authState.status === "linked", skipped: false } };
       }
 
+      if (method === "voice.cancel") {
+        this.voiceService.onCancel();
+        return { result: { status: "cancelled" } };
+      }
+
+      if (method === "audio.record.stop") {
+        this.voiceService.onCancel();
+        return { result: { status: "idle" } };
+      }
+
       if (method.startsWith("spotify.") && method !== "spotify.auth.getStatus") {
         const result = await this.spotifyCommands.dispatch(method, p);
         return { result };
@@ -427,6 +445,16 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
       }
     } else if (topic === "daemon.ready") {
       this.sendAppReady().catch((err) => log.error(`Failed to send app.ready: ${err}`));
+    } else if (topic === "audio.recording.started") {
+      this.voiceService.onAudioRecordingStarted(data as Record<string, unknown>);
+    } else if (topic === "audio.data") {
+      this.voiceService.onAudioData(data as Record<string, unknown>);
+    } else if (topic === "audio.recording.stopped") {
+      this.voiceService.onAudioRecordingStopped(data as Record<string, unknown>).catch((err) =>
+        log.error(`Voice processing failed: ${err}`)
+      );
+    } else if (topic === "voice.cancel") {
+      this.voiceService.onCancel();
     }
   }
 
