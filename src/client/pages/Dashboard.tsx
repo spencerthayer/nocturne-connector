@@ -101,7 +101,7 @@ export function Dashboard() {
                         <p className="mt-0.5 text-sm text-secondary">
                           {info?.version
                             ? `Firmware ${formatDisplayVersion(info.version)}`
-                            : "Connected via USB"
+                            : "Connected via USB"}
                         </p>
                       </div>
                     </div>
