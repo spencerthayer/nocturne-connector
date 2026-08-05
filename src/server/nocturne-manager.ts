@@ -137,6 +137,13 @@ export class NocturneManager implements RPCClientDelegate, SpotifyWebSocketDeleg
     this.broadcastToWebSocket("usb.disconnected", { address: this.tcpClient.address });
   }
 
+  requestTcpReconnect(): void {
+    if (this.tcpClient.connected) return;
+    if (this.tcpReconnectTimer) clearTimeout(this.tcpReconnectTimer);
+    this.tcpReconnectTimer = null;
+    this.attemptTcpConnect(0);
+  }
+
   getUsbStatus(): { connected: boolean; address: string } {
     return {
       connected: this.tcpClient.connected,

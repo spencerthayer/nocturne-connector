@@ -18,11 +18,12 @@ export function createUsbRoutes(manager: NocturneManager) {
         })),
       };
     })
-    .post("/connect", async () => {
+    .post("/connect", () => {
       const status = manager.getUsbStatus();
       if (status.connected) {
         return { success: true, message: "Already connected" };
       }
-      return { success: true, message: "Reconnect scheduled" };
+      manager.requestTcpReconnect();
+      return { success: true, message: "TCP reconnect initiated" };
     });
 }

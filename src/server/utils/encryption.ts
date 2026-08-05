@@ -9,6 +9,7 @@ import {
   openSync,
   fsyncSync,
   closeSync,
+  unlinkSync,
 } from "fs";
 import { dirname } from "path";
 import { CONNECTOR_STATE_DIR, ENCRYPTION_SECRET_PATH } from "../config";
@@ -43,8 +44,7 @@ export function atomicWriteFile(filePath: string, data: string | Buffer, mode?: 
   }
   const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}`;
   try {
-    writeFileSync(tmp, data);
-    if (mode !== undefined) chmodSync(tmp, mode);
+    writeFileSync(tmp, data, mode !== undefined ? { mode } : undefined);
     const fd = openSync(tmp, "r");
     fsyncSync(fd);
     closeSync(fd);
@@ -52,7 +52,6 @@ export function atomicWriteFile(filePath: string, data: string | Buffer, mode?: 
     fsyncDir(dir);
   } catch (err) {
     try {
-      const { unlinkSync } = require("fs");
       unlinkSync(tmp);
     } catch {}
     throw err;
@@ -65,6 +64,11 @@ function loadOrCreateSecret(): Buffer {
   if (existsSync(ENCRYPTION_SECRET_PATH)) {
     const raw = readFileSync(ENCRYPTION_SECRET_PATH);
     if (raw.length === SECRET_BYTES) return raw;
+    throw new Error(
+      `Encryption secret at ${ENCRYPTION_SECRET_PATH} has invalid length ` +
+      `(${raw.length} bytes, expected ${SECRET_BYTES}). ` +
+      "Refusing to overwrite — delete the file manually to regenerate.",
+    );
   }
 
   const secret = randomBytes(SECRET_BYTES);

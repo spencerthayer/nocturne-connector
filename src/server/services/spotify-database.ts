@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readFileSync, unlinkSync } from "fs";
 import { SPOTIFY_CREDENTIALS_PATH } from "../config";
 import { encrypt, decrypt, atomicWriteFile } from "../utils/encryption";
 import { createLogger } from "../utils/logger";
@@ -68,7 +68,6 @@ export class SpotifyDatabaseStorage {
   async deleteCredentials(_userID: string): Promise<void> {
     try {
       if (existsSync(SPOTIFY_CREDENTIALS_PATH)) {
-        const { unlinkSync } = require("fs");
         unlinkSync(SPOTIFY_CREDENTIALS_PATH);
       }
     } catch {}

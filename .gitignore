@@ -5,3 +5,5 @@
 /stages/
 mkcert
 .DS_Store
+resources/voice/whisper-cli
+resources/voice/ggml-tiny.en.bin
