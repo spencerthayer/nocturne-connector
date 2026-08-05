@@ -1,8 +1,5 @@
 import { existsSync } from "fs";
 
-export const SUPABASE_URL = "https://sb.usenocturne.com";
-export const SUPABASE_ANON_KEY = "sb_publishable_8Sce2-p3DlCRTpOc7WXCuH_PXVQbLoR";
-
 export const SPOTIFY_CLIENT_ID = "65b708073fc0480ea92a077233ca87bd";
 export const WEB_PLAYER_CLIENT_ID = "d8a5ed958d274c2e8ee717e6a4b0971d";
 
@@ -17,7 +14,9 @@ export const CONNECTOR_STATE_DIR =
   process.env.NOCTURNE_CONNECTOR_STATE_DIR ??
   (existsSync("/data") ? "/data/nocturne-connector" : "/etc/nocturne-connector");
 
-export const AUTH_SESSION_PATH = `${CONNECTOR_STATE_DIR}/auth-session.json`;
+export const DEVICE_ID_PATH = `${CONNECTOR_STATE_DIR}/device-id`;
+export const ENCRYPTION_SECRET_PATH = `${CONNECTOR_STATE_DIR}/secret`;
+export const SPOTIFY_CREDENTIALS_PATH = `${CONNECTOR_STATE_DIR}/spotify-credentials.enc`;
 export const SETUP_STATE_PATH = `${CONNECTOR_STATE_DIR}/setup-state.json`;
 
 export const SPOTIFY_SCOPES = [
@@ -74,5 +73,3 @@ export const SpotifyOperationHash = {
 } as const;
 
 export const RFCOMM_UUID = "00001101-0000-1000-8000-00805f9b34fb";
-
-export const NOCTURNE_SITE_URL = process.env.NOCTURNE_SITE_URL ?? "https://usenocturne.com/";

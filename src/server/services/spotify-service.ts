@@ -1974,48 +1974,7 @@ export class SpotifyService {
       }
     } catch {}
 
-    const trackName = params.trackName || params.track_name;
-    const artistName = params.artistName || params.artist_name;
-    const albumName = params.albumName || params.album_name;
-    const duration = params.duration;
-
-    if (trackName && artistName) {
-      return this.fetchLrcLibLyrics(trackName, artistName, albumName, duration);
-    }
     return { lyrics: { lines: [], syncType: "NOT_SYNCED" } };
-  }
-
-  private async fetchLrcLibLyrics(trackName: string, artistName: string, albumName?: string, duration?: number): Promise<any> {
-    const queryParams = new URLSearchParams({
-      track_name: trackName,
-      artist_name: artistName,
-    });
-    if (albumName) queryParams.set("album_name", albumName);
-    if (duration) queryParams.set("duration", String(Math.floor(duration / 1000)));
-
-    const res = await fetch(`https://lrclib.net/api/get?${queryParams}`);
-    if (!res.ok) return { lyrics: { lines: [], syncType: "NOT_SYNCED" } };
-
-    const data = await res.json();
-    const lines: any[] = [];
-
-    if (data.syncedLyrics) {
-      for (const line of data.syncedLyrics.split("\n")) {
-        const match = line.match(/\[(\d{2}):(\d{2})\.(\d{2})\]\s*(.*)/);
-        if (match) {
-          const ms = parseInt(match[1]) * 60000 + parseInt(match[2]) * 1000 + parseInt(match[3]) * 10;
-          lines.push({ words: match[4], startTimeMs: String(ms), endTimeMs: "0" });
-        }
-      }
-      return { lyrics: { lines, syncType: "LINE_SYNCED" } };
-    }
-
-    if (data.plainLyrics) {
-      for (const line of data.plainLyrics.split("\n")) {
-        if (line.trim()) lines.push({ words: line, startTimeMs: "0", endTimeMs: "0" });
-      }
-    }
-    return { lyrics: { lines, syncType: "NOT_SYNCED" } };
   }
 
   async handleSetPlaybackSpeed(params: any): Promise<any> {
